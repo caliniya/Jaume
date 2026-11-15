@@ -6,17 +6,29 @@ from .backbone import JaumeBackbone
 from .pooling import build_pooling
 
 
+def _build_head_input(hidden_size, head_hidden=None):
+    """None -> identity; int -> 2-layer MLP trunk shared by all head types."""
+    if head_hidden is None:
+        return nn.Identity()
+    return nn.Sequential(
+        nn.Linear(hidden_size, head_hidden),
+        nn.GELU(),
+        nn.LayerNorm(head_hidden),
+    )
+
+
 class ChoiceHead(nn.Module):
     """Fixed-size option classification head (v0.3)."""
 
-    def __init__(self, hidden_size, max_options, num_options):
+    def __init__(self, hidden_size, max_options, num_options, head_hidden=None):
         super().__init__()
         self.max_options = max_options
         self.num_options = num_options
-        self.proj = nn.Linear(hidden_size, max_options, bias=False)
+        self.trunk = _build_head_input(hidden_size, head_hidden)
+        self.proj = nn.Linear(head_hidden or hidden_size, max_options, bias=False)
 
     def forward(self, pooled):
-        logits = self.proj(pooled)
+        logits = self.proj(self.trunk(pooled))
         logits[..., self.num_options:] = float("-inf")
         probs = F.softmax(logits, dim=-1)
         probs = probs[..., : self.num_options]
@@ -27,24 +39,26 @@ class ChoiceHead(nn.Module):
 class ScoreHead(nn.Module):
     """Bounded score prediction: sigmoid in [0, 1], multiplied by levels."""
 
-    def __init__(self, hidden_size):
+    def __init__(self, hidden_size, head_hidden=None):
         super().__init__()
-        self.proj = nn.Linear(hidden_size, 1, bias=True)
+        self.trunk = _build_head_input(hidden_size, head_hidden)
+        self.proj = nn.Linear(head_hidden or hidden_size, 1, bias=True)
 
     def forward(self, pooled, levels=5):
-        value = torch.sigmoid(self.proj(pooled)).squeeze(-1)
+        value = torch.sigmoid(self.proj(self.trunk(pooled))).squeeze(-1)
         return {"score": value * levels, "confidence": value}
 
 
 class NoulHead(nn.Module):
     """Binary/continuous probability judgment."""
 
-    def __init__(self, hidden_size):
+    def __init__(self, hidden_size, head_hidden=None):
         super().__init__()
-        self.proj = nn.Linear(hidden_size, 1, bias=True)
+        self.trunk = _build_head_input(hidden_size, head_hidden)
+        self.proj = nn.Linear(head_hidden or hidden_size, 1, bias=True)
 
     def forward(self, pooled):
-        probability = torch.sigmoid(self.proj(pooled)).squeeze(-1)
+        probability = torch.sigmoid(self.proj(self.trunk(pooled))).squeeze(-1)
         return {"probability": probability, "confidence": probability}
 
 
@@ -66,15 +80,22 @@ class JaumeDecisionModel(nn.Module):
         self.head_levels = {}
         for name, spec in decisions.items():
             kind = spec["type"]
+            head_hidden = spec.get("head_hidden")
             if kind == "choice":
                 options = spec["options"]
                 self.head_levels[name] = options
-                self.heads[name.replace("-", "_")] = ChoiceHead(config.hidden_size, len(options), len(options))
+                self.heads[name.replace("-", "_")] = ChoiceHead(
+                    config.hidden_size, len(options), len(options), head_hidden,
+                )
             elif kind == "score":
                 self.head_levels[name] = spec.get("levels", 5)
-                self.heads[name.replace("-", "_")] = ScoreHead(config.hidden_size)
+                self.heads[name.replace("-", "_")] = ScoreHead(
+                    config.hidden_size, head_hidden,
+                )
             elif kind == "noul":
-                self.heads[name.replace("-", "_")] = NoulHead(config.hidden_size)
+                self.heads[name.replace("-", "_")] = NoulHead(
+                    config.hidden_size, head_hidden,
+                )
             else:
                 raise ValueError(f"unknown decision type: {kind}")
 

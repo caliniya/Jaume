@@ -4,6 +4,7 @@ import json
 import torch
 import torch.nn.functional as F
 
+from ..device import resolve_device
 from ..modeling.config import JaumeConfig
 from ..modeling.embedding import JaumeEmbeddingModel
 from ..modeling.decision import JaumeDecisionModel
@@ -34,19 +35,16 @@ class JaumeEmbedding:
     @classmethod
     def from_pretrained(cls, model_path, device=None):
         if device is None:
-            device = "cuda" if torch.cuda.is_available() else "cpu"
+            device = resolve_device()
         config = JaumeConfig.load(os.path.join(model_path, "config.json"))
         model = JaumeEmbeddingModel(config)
-        state = torch.load(
-            os.path.join(model_path, "pytorch_model.bin"),
-            map_location="cpu",
-            weights_only=True,
-        )
+        from ..modeling.checkpoint import load_state_dict
+        state = load_state_dict(os.path.join(model_path, "pytorch_model.bin"))
         model.load_state_dict(state, strict=True)
-        from transformers import AutoTokenizer
+        from ..data.dataset import load_tokenizer
 
         tok_path = _resolve_tokenizer_path(model_path)
-        tokenizer = AutoTokenizer.from_pretrained(tok_path, trust_remote_code=True)
+        tokenizer = load_tokenizer(tok_path)
         return cls(model, tokenizer, device=device, matryoshka_dims=config.matryoshka_dims)
 
     def _encode_batch(self, texts, dimensions, batch_size=32):

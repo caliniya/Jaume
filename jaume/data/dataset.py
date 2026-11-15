@@ -1,4 +1,5 @@
 import json
+import os
 
 import torch
 from torch.utils.data import Dataset
@@ -26,7 +27,13 @@ class PairDataset(Dataset):
                         if int(row["label"]) == 0:
                             query, positive = row["premise"], row["hypothesis"]
                 if query and positive and query.strip() and positive.strip():
-                    self.pairs.append({"query": query, "positive": positive})
+                    pair = {"query": query, "positive": positive}
+                    hard = row.get("hard_negatives") or (
+                        [row["hard_negative"]] if "hard_negative" in row else None
+                    )
+                    if hard:
+                        pair["hard_negatives"] = [h for h in hard if h and h.strip()]
+                    self.pairs.append(pair)
                 if max_samples and len(self.pairs) >= max_samples:
                     break
 
@@ -38,6 +45,17 @@ class PairDataset(Dataset):
 
 
 def load_tokenizer(path):
+    """Load a checkpoint tokenizer, tolerating configs written by older
+    transformers releases (extra_special_tokens saved as a list crashes the
+    >=4.5x loader)."""
     from transformers import AutoTokenizer
 
-    return AutoTokenizer.from_pretrained(path, trust_remote_code=True)
+    kwargs = {}
+    cfg_path = os.path.join(path, "tokenizer_config.json")
+    if os.path.isfile(cfg_path):
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        est = cfg.get("extra_special_tokens")
+        if isinstance(est, list):
+            kwargs["extra_special_tokens"] = {t: t for t in est}
+    return AutoTokenizer.from_pretrained(path, trust_remote_code=True, **kwargs)

@@ -23,6 +23,8 @@ class JaumeConfig:
         pooling: str = "attention",
         pad_token_id: int = 151643,
         load_balance_weight: float = 0.01,
+        causal: bool = False,
+        model_type: str = "jaume",
         **kwargs,
     ):
         self.vocab_size = vocab_size
@@ -42,6 +44,14 @@ class JaumeConfig:
         self.pooling = pooling
         self.pad_token_id = pad_token_id
         self.load_balance_weight = load_balance_weight
+        # `causal` selects the attention implementation. It is written into
+        # the saved config.json, so from_pretrained() restores the matching
+        # backbone automatically: a causal checkpoint can never be loaded as
+        # bidirectional, and vice versa.
+        self.causal = causal
+        # Instance-level so the causal twin can be tagged "jaume-causal" and
+        # stay distinguishable in every artefact it writes.
+        self.model_type = model_type
 
         for key, value in kwargs.items():
             setattr(self, key, value)
@@ -58,7 +68,6 @@ class JaumeConfig:
     @classmethod
     def from_dict(cls, d):
         d = dict(d)
-        d.pop("model_type", None)
         d["matryoshka_dims"] = tuple(d.get("matryoshka_dims", (128, 256, 384, 512)))
         return cls(**d)
 

@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import torch.utils.checkpoint
 
 from .attention import BidirectionalGQA
 from .moe import MoEFeedForward, FeedForward

@@ -23,12 +23,22 @@ class PairCollator:
         positives = [b["positive"] for b in batch]
         q_ids, q_mask = self._encode(queries)
         p_ids, p_mask = self._encode(positives)
-        return {
+        out = {
             "query_input_ids": q_ids,
             "query_attention_mask": q_mask,
             "passage_input_ids": p_ids,
             "passage_attention_mask": p_mask,
         }
+        hard = [b.get("hard_negatives") for b in batch]
+        if all(hard):
+            # [B, H] flat text list, one tokenized tensor per slot
+            h = len(hard[0])
+            flat = [neg for row in hard for neg in row[:h]]
+            n_ids, n_mask = self._encode(flat)
+            out["hard_negative_input_ids"] = n_ids
+            out["hard_negative_attention_mask"] = n_mask
+            out["num_hard_negatives"] = h
+        return out
 
 
 class EvalPairCollator:

@@ -1,5 +1,41 @@
-output/
+# Python
 __pycache__/
-*.pyc
-*.bin
+*.py[cod]
+*.egg-info/
 .pytest_cache/
+
+# Training artifacts (weights go to ModelScope, not GitHub)
+output/
+*.bin
+*.pt
+*.safetensors
+*.ckpt
+
+# Data
+data/
+det_train_100k.pkl
+
+# Logs
+logs/
+*.log
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temp
+*.tmp
+*.bak
+*~
+
+# NPU artifacts
+ge_check_op.json
+fusion_result.json
+extra-info/
+
+# Secrets
+.deepseek_key.json
+*.local.yaml
+free-nodes.yaml

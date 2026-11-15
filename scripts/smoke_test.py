@@ -9,6 +9,7 @@ import sys
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from jaume.device import resolve_device, has_amp, make_scaler, empty_cache, max_memory_allocated, reset_peak_memory_stats, total_memory, seed_all
 
 from jaume.modeling.config import JaumeConfig
 from jaume.modeling.embedding import JaumeEmbeddingModel
@@ -34,7 +35,7 @@ def main():
     ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "..", "configs", "jaume-smoke.json"))
     args = ap.parse_args()
     config = JaumeConfig.load(os.path.abspath(args.config))
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = resolve_device()
     torch.manual_seed(0)
 
     print(f"=== Jaume Stage 0 Backbone Validation ({device}) ===")
@@ -125,7 +126,7 @@ def main():
         model_m = JaumeEmbeddingModel(config).to(device)
         ids = torch.randint(0, config.vocab_size, (2, 32), device=device)
         mask = torch.ones(2, 32, device=device)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+        with torch.autocast(device, dtype=torch.bfloat16, enabled=has_amp(device)):
             q, aux = model_m(ids, mask)
         return f"dtype={q.dtype}"
 
